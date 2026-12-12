@@ -12,6 +12,7 @@
 #include <fstream>
 #include <string>
 #include <cstdio>
+#include <cstdlib>
 
 using namespace plugin;
 
