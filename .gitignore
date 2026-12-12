@@ -1,0 +1,11 @@
+build/
+out/
+.vs/
+.vscode/
+*.asi
+*.dll
+*.pdb
+*.ilk
+*.obj
+*.lib
+*.log
