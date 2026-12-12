@@ -142,3 +142,5 @@ namespace SARealistic {
         }
     } g_main;
 }
+
+// CI rebuild trigger: quote SDK generator path containing spaces.
