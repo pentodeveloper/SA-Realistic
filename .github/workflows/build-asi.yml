@@ -1,0 +1,71 @@
+name: Build SA Realistic ASI
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "src/**"
+      - "SARealistic.ini"
+      - ".github/workflows/build-asi.yml"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout SA Realistic
+        uses: actions/checkout@v4
+
+      - name: Checkout Plugin-SDK
+        uses: actions/checkout@v4
+        with:
+          repository: DK22Pac/plugin-sdk
+          path: plugin-sdk
+          submodules: recursive
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Generate Plugin-SDK projects
+        shell: cmd
+        run: |
+          set PLUGIN_SDK_DIR=%GITHUB_WORKSPACE%\plugin-sdk
+          call plugin-sdk\tools\generate\Visual Studio.bat
+
+      - name: Build GTA San Andreas SDK libraries
+        shell: cmd
+        run: |
+          set PLUGIN_SDK_DIR=%GITHUB_WORKSPACE%\plugin-sdk
+          msbuild plugin-sdk\plugin.slnx /m /verbosity:minimal /property:Configuration=zDebug /property:Platform="Mixed Platforms" /target:plugin_sa
+
+      - name: Generate SA Realistic plugin project
+        shell: cmd
+        run: |
+          set PLUGIN_SDK_DIR=%GITHUB_WORKSPACE%\plugin-sdk
+          plugin-sdk\tools\premake\premake5.exe newplugin --file=plugin-sdk\tools\premake\premake5.lua --name=SARealistic --dir=%GITHUB_WORKSPACE%\generated --type=ASI --gtasa
+
+      - name: Inject project source
+        shell: pwsh
+        run: |
+          $main = Get-ChildItem generated -Recurse -Filter Main.cpp | Select-Object -First 1
+          if (-not $main) { throw "Generated Main.cpp was not found." }
+          Copy-Item src/Main.cpp $main.FullName -Force
+          Get-ChildItem generated -Recurse -Include *.sln,*.slnx | ForEach-Object { Write-Host "Solution: $($_.FullName)" }
+
+      - name: Build ASI
+        shell: pwsh
+        run: |
+          $solution = Get-ChildItem generated -Recurse -Include *.sln,*.slnx | Select-Object -First 1
+          if (-not $solution) { throw "Generated Visual Studio solution was not found." }
+          msbuild $solution.FullName /m /verbosity:minimal /property:Configuration=Release /property:Platform=GTA-SA
+          $asi = Get-ChildItem generated -Recurse -Filter *.asi | Select-Object -First 1
+          if (-not $asi) { throw "Build finished without an ASI file." }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item $asi.FullName dist\SARealistic.asi -Force
+          Copy-Item SARealistic.ini dist\SARealistic.ini -Force
+
+      - name: Upload ASI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SA-Realistic-ASI
+          path: dist/
+          if-no-files-found: error
