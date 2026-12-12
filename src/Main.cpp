@@ -6,23 +6,24 @@
 #include "common.h"
 #include "CGame.h"
 #include "CStreaming.h"
-#include "CTimer.h"
-#include "CWorld.h"
 #include "CPlayerPed.h"
 
 #include <Windows.h>
 #include <fstream>
 #include <string>
+#include <cstdio>
 
 using namespace plugin;
 
 namespace SARealistic {
-    constexpr int kFbiModel = 286;
-
-    // Unused SFPD HQ interior repurposed as a temporary FBI field office.
-    constexpr int kOfficeInterior = 10;
-    const CVector kOfficeSpawn(246.38f, 109.25f, 1002.28f);
-    constexpr float kOfficeHeading = 180.0f;
+    struct Settings {
+        bool enabled = true;
+        bool showStartupMessage = true;
+        int fbiModel = 286;
+        int officeInterior = 10;
+        CVector officeSpawn = CVector(246.38f, 109.25f, 1002.28f);
+        float officeHeading = 180.0f;
+    } g_settings;
 
     bool g_started = false;
     bool g_modelRequested = false;
@@ -37,77 +38,106 @@ namespace SARealistic {
         return result;
     }
 
+    std::string ConfigPath() {
+        return GameDirectory() + "\\SARealistic.ini";
+    }
+
     void Log(const char* message) {
         std::ofstream file(GameDirectory() + "\\SARealistic.log", std::ios::app);
         if (file) file << "[SA Realistic] " << message << "\n";
     }
 
-    void ApplyFbiLook(CPed* player) {
-        if (!player || player->m_nModelIndex == kFbiModel) return;
+    void LoadSettings() {
+        const std::string path = ConfigPath();
+        g_settings.enabled = GetPrivateProfileIntA("Startup", "Enabled", 1, path.c_str()) != 0;
+        g_settings.showStartupMessage = GetPrivateProfileIntA("Startup", "ShowStartupMessage", 1, path.c_str()) != 0;
+        g_settings.fbiModel = GetPrivateProfileIntA("Startup", "FbiModel", 286, path.c_str());
+        g_settings.officeInterior = GetPrivateProfileIntA("Startup", "OfficeInterior", 10, path.c_str());
 
-        CStreaming::RequestModel(kFbiModel, 2);
-        CStreaming::LoadAllRequestedModels(false);
-        if (!CStreaming::HasModelLoaded(kFbiModel)) {
-            Log("FBI ped model is not loaded yet.");
-            return;
-        }
+        char position[128]{};
+        GetPrivateProfileStringA("Startup", "OfficePosition", "246.38,109.25,1002.28",
+            position, sizeof(position), path.c_str());
+        float x = 246.38f, y = 109.25f, z = 1002.28f;
+        if (std::sscanf(position, "%f,%f,%f", &x, &y, &z) == 3)
+            g_settings.officeSpawn = CVector(x, y, z);
+
+        char heading[32]{};
+        GetPrivateProfileStringA("Startup", "OfficeHeading", "180.0",
+            heading, sizeof(heading), path.c_str());
+        g_settings.officeHeading = static_cast<float>(std::atof(heading));
+
+        Log("Configuration loaded.");
+    }
+
+    bool ApplyFbiLook(CPed* player) {
+        if (!player) return false;
+        if (player->m_nModelIndex == g_settings.fbiModel) return true;
+        if (!CStreaming::HasModelLoaded(g_settings.fbiModel)) return false;
 
         const unsigned int oldAnimGroup = player->m_nAnimGroup;
         player->DeleteRwObject();
         player->m_nModelIndex = -1;
-        player->SetModelIndex(kFbiModel);
+        player->SetModelIndex(g_settings.fbiModel);
         player->m_nAnimGroup = oldAnimGroup;
-        CStreaming::SetModelIsDeletable(kFbiModel);
-        Log("Applied stock FBI agent model (286).");
+        CStreaming::SetModelIsDeletable(g_settings.fbiModel);
+        Log("Applied FBI agent ped model.");
+        return true;
     }
 
     void StartInOffice() {
-        if (g_started) return;
+        if (g_started || !g_settings.enabled) return;
 
         CPed* player = FindPlayerPed();
         if (!player) return;
 
-        if (!CStreaming::HasModelLoaded(kFbiModel)) {
-            if (!g_modelRequested) {
-                CStreaming::RequestModel(kFbiModel, 2);
-                g_modelRequested = true;
-            }
-            CStreaming::LoadAllRequestedModels(false);
-            return;
+        if (!g_modelRequested) {
+            CStreaming::RequestModel(g_settings.fbiModel, 2);
+            g_modelRequested = true;
+            Log("Requested FBI agent model.");
         }
 
-        ApplyFbiLook(player);
+        // Let the game's streaming loop load the model; do not force-load
+        // every requested asset on every game frame.
+        if (!CStreaming::HasModelLoaded(g_settings.fbiModel)) return;
+        if (!ApplyFbiLook(player)) return;
 
-        // Set the interior world before moving the player to its coordinates.
-        CGame::currArea = kOfficeInterior;
-        player->SetPosition(kOfficeSpawn.x, kOfficeSpawn.y, kOfficeSpawn.z);
-        player->SetHeading(DegToRad(kOfficeHeading));
-        player->m_fHeadingCurrent = player->m_fHeadingGoal = DegToRad(kOfficeHeading);
+        CGame::currArea = g_settings.officeInterior;
+        player->SetPosition(
+            g_settings.officeSpawn.x,
+            g_settings.officeSpawn.y,
+            g_settings.officeSpawn.z
+        );
+        const float heading = DegToRad(g_settings.officeHeading);
+        player->SetHeading(heading);
+        player->m_fHeadingCurrent = heading;
+        player->m_fHeadingGoal = heading;
         player->GetMatrix().UpdateRW();
 
         g_started = true;
-        Log("Player moved to the temporary FBI field office.");
+        Log("FBI office start applied.");
     }
 
     struct Main {
         Main() {
+            LoadSettings();
+
             Events::restartGameEvent += [] {
                 g_started = false;
                 g_modelRequested = false;
                 g_startedAt = GetTickCount();
-                Log("Game restart detected; FBI start will be applied again.");
+                Log("Game restart detected.");
             };
 
             Events::gameProcessEvent += [] {
-                if (g_started) return;
+                if (g_started || !g_settings.enabled) return;
                 if (g_startedAt == 0) g_startedAt = GetTickCount();
 
-                // Wait briefly for the player and streaming system to initialize.
-                if (GetTickCount() - g_startedAt < 1500) return;
+                // Wait for the initial game world/player objects to initialize.
+                if (GetTickCount() - g_startedAt < 1800) return;
                 StartInOffice();
             };
 
-            Log("ASI loaded. Waiting for the game world.");
+            Log("ASI loaded; waiting for the game world.");
         }
     } g_main;
 }
