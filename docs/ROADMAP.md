@@ -3,9 +3,11 @@
 ## Startup
 - [x] Initialize repository and project structure
 - [x] Add configurable FBI agent model and office spawn prototype
+- [x] Read startup settings from SARealistic.ini
+- [x] Write startup diagnostics to SARealistic.log
 - [ ] Verify the startup prototype in the target GTA executable
 - [ ] Skip the original airport opening sequence before it is shown
-- [ ] Add safe fallback if the selected interior or model is unavailable
+- [ ] Verify interior 10 spawn coordinates and add a safe fallback
 
 ## FBI daily routine
 - [ ] Duty status and shift start/end
