@@ -49,6 +49,25 @@ jobs:
           $main = Get-ChildItem generated -Recurse -Filter Main.cpp | Select-Object -First 1
           if (-not $main) { throw "Generated Main.cpp was not found." }
           Copy-Item src/Main.cpp $main.FullName -Force
+
+          # The generated project does not add the SDK header roots automatically.
+          $sdkShared = Join-Path $env:GITHUB_WORKSPACE "plugin-sdk\shared"
+          $sdkGame = Join-Path $env:GITHUB_WORKSPACE "plugin-sdk\plugin_sa\game_sa"
+          $projects = Get-ChildItem generated -Recurse -Filter *.vcxproj
+          if (-not $projects) { throw "Generated Visual Studio project was not found." }
+          foreach ($project in $projects) {
+            [xml]$xml = Get-Content $project.FullName -Raw
+            $nodes = $xml.SelectNodes("//ItemDefinitionGroup/ClCompile")
+            foreach ($node in $nodes) {
+              $include = $node.SelectSingleNode("AdditionalIncludeDirectories")
+              if (-not $include) {
+                $include = $xml.CreateElement("AdditionalIncludeDirectories")
+                [void]$node.AppendChild($include)
+              }
+              $include.InnerText = "$sdkShared;$sdkGame;%(AdditionalIncludeDirectories)"
+            }
+            $xml.Save($project.FullName)
+          }
           Get-ChildItem generated -Recurse -Include *.sln,*.slnx | ForEach-Object { Write-Host "Solution: $($_.FullName)" }
 
       - name: Build ASI
