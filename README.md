@@ -1,42 +1,37 @@
 # SA Realistic
 
-A single-player GTA San Andreas ASI project focused on a realistic FBI field-agent career.
+A single-player GTA San Andreas ASI project built around a realistic FBI field-agent career.
 
-## First milestone: FBI field office start
+## Current prototype
 
-- Replace CJ with the stock FBI agent ped model (ID 286).
-- Move the player into an interior used as a temporary FBI field office.
-- Start building the game around daily operations, dispatch calls, investigations and arrests.
-- Keep gameplay offline and compatible with the original single-player game.
+- Loads configuration from `SARealistic.ini`.
+- Requests stock FBI agent ped model **286** through Plugin-SDK streaming.
+- Applies the FBI model once it is available.
+- Moves CJ to a provisional interior spawn after the game world initializes.
+- Writes startup diagnostics to `SARealistic.log` beside `gta_sa.exe`.
 
-### Current implementation status
+The temporary office is currently configured as interior 10. Its location is provisional and must be checked in-game before it is treated as final.
 
-The repository is initialized. The first startup prototype is being built against **Plugin-SDK** for 32-bit GTA San Andreas.
+**The airport intro is not yet skipped.** Completely bypassing the opening sequence is a separate startup-flow task; the current prototype only applies the FBI start after the player/world objects become available.
 
-The current office prototype uses the unused SFPD HQ interior (interior 10) as a temporary FBI field office. This is a deliberate placeholder: a dedicated FBI office interior can replace it later.
+## Build
 
-**Important:** the first prototype currently relocates the player after the game world becomes available. Skipping the opening airport cutscene completely is a separate startup-flow task and is not claimed as completed yet.
+See [docs/BUILD.md](docs/BUILD.md) for the Plugin-SDK and Visual Studio setup. No compiled or game-tested `.asi` binary is being claimed yet.
 
-## Build target
+- Target: classic 32-bit GTA San Andreas PC
+- Language: C++
+- SDK: [DK22Pac/plugin-sdk](https://github.com/DK22Pac/plugin-sdk)
+- Config: `SARealistic.ini`
 
-- Windows x86 (32-bit)
-- GTA San Andreas PC
-- C++ ASI plugin
-- Plugin-SDK: https://github.com/DK22Pac/plugin-sdk
+The exact game executable version must be confirmed before building and testing. Plugin-SDK game addresses and layouts are version-dependent.
 
-The exact GTA executable version must be confirmed before distributing a binary. Game addresses and layouts are version-dependent.
+## Roadmap
 
-## Planned milestones
-
-1. **0.1 — FBI start:** FBI model, field-office spawn, skip-intro flow, config and startup log.
-2. **0.2 — Daily service:** duty toggle, dispatch calls, call locations and basic incident types.
-3. **0.3 — Field work:** suspect identification, arrests, evidence and mission outcomes.
+1. **0.1 — FBI start:** reliable intro bypass, verified office spawn, FBI model, config and startup log.
+2. **0.2 — Daily service:** duty toggle, dispatch calls, call locations and incident types.
+3. **0.3 — Field work:** suspect identification, arrests, evidence and case outcomes.
 4. **0.4 — Immersion:** FBI vehicles, colleagues, office interactions, career progression and saves.
 
-## Configuration
+## Credits
 
-Settings are stored in `SARealistic.ini` beside the game executable. The first prototype uses the office location and ped model defined in the config.
-
-## Credits and licensing
-
-This project uses the open-source Plugin-SDK. Preserve its license and attribution when distributing SDK-derived code.
+This project uses Plugin-SDK. Preserve its license and attribution when distributing SDK-derived code.
